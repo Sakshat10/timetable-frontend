@@ -56,6 +56,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Runs on every /api request (the same-origin guard must not be skippable: the static-asset exclusion below
-  // would otherwise let "/api/…/x.png" through unguarded) and on pages; never on static assets or Next.js internals.
-  matcher: ["/api/:path*", "/((?!_next/static|_next/image|favicon.ico|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)"],
+  // would otherwise let "/api/…/x.png" through unguarded) and on pages; never on static assets, Next.js internals or the
+  // import's document-reading workers in /ocr/ (they carry their own CSP from next.config.ts).
+  matcher: ["/api/:path*", "/((?!_next/static|_next/image|ocr/|favicon.ico|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)"],
 };
