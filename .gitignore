@@ -54,3 +54,6 @@ next-env.d.ts
 
 # CursorCam demo recordings
 cursorcam-output/
+
+# Document-reading assets for the teacher import (copied from node_modules by scripts/copy-ocr-assets.mjs)
+/public/ocr/
