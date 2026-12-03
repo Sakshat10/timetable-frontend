@@ -8,7 +8,9 @@ import * as endpoints from "./endpoints";
  * and calls no endpoint outside the audited inventory.
  */
 // `removeArchived` (delete an ARCHIVED version, approved) is allowed; archiving/restoring a version is not.
-const FORBIDDEN_NAME = /unpublish|archiveVersion|\.archive$|restore|export|download|workload|audit|activity|cancelGeneration|cancelRun|stopRun|resetPassword|changePassword|timezone|byCode|lookupSchool|addLesson|removeLesson|changeLessonTeacher|deletePublished|removePublished/i;
+// Teacher workload capacity (backend teacher-workload module, CAPABILITY-BOUNDARIES P9) is allowed: `teachersApi.workload`,
+// `teacherWorkloadsApi.list`. A client-built workload summary/report is not.
+const FORBIDDEN_NAME = /unpublish|archiveVersion|\.archive$|restore|export|download|workloadSummary|workloadReport|audit|activity|cancelGeneration|cancelRun|stopRun|resetPassword|changePassword|timezone|byCode|lookupSchool|addLesson|removeLesson|changeLessonTeacher|deletePublished|removePublished/i;
 
 // Every path prefix in the audited inventory (PHASE-0-AUDIT §1; route table in phase-0-artifacts/routes.txt).
 const AUDITED_PREFIXES = [
@@ -27,6 +29,7 @@ const AUDITED_PREFIXES = [
   "/api/subject-requirements",
   "/api/teachers",
   "/api/teacher-subjects",
+  "/api/teacher-workloads", // added with the backend teacher-workload module (P9)
   "/api/section-subject-teachers",
   "/api/schedule-configs",
   "/api/timetable-feasibility",
