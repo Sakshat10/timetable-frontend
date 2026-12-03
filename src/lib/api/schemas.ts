@@ -371,3 +371,122 @@ export function checked<T>(schema: z.ZodType<T>, data: unknown, label: string): 
   }
   return data as T;
 }
+
+// ----------------------------------------------------------------- stream-level teacher eligibility
+// Backend: src/modules/teacher-subject-stream (e2e/dashboard/stream-eligibility-contracts.md). A teacher-subject link is eligible for a
+// section when gradeScope is ALL_GRADES, OR a whole-grade row exists for the section's grade, OR a stream row exists for the section's stream.
+const gradeScope = z.enum(["SELECTED_GRADES", "ALL_GRADES"]);
+
+/** One whole grade (a teacher_subject_grades row): every section of the grade, every stream included. */
+export const wholeGradeEligibilitySchema = z.looseObject({
+  eligibilityId: uuid,
+  gradeId: uuid,
+  gradeName: z.string(),
+  displayOrder: z.number(),
+  academicYearId: uuid,
+});
+export type WholeGradeEligibility = z.infer<typeof wholeGradeEligibilitySchema>;
+
+/** One stream (a teacher_subject_streams row): the sections of that stream only. */
+export const streamEligibilitySchema = z.looseObject({
+  eligibilityId: uuid,
+  streamId: uuid,
+  streamName: z.string(),
+  streamCode: z.string(),
+  gradeId: uuid,
+  gradeName: z.string(),
+  displayOrder: z.number(),
+  academicYearId: uuid,
+});
+export type StreamEligibility = z.infer<typeof streamEligibilitySchema>;
+
+/** GET /teacher-subjects/:teacherSubjectId/eligibility — every academic year; filter by academicYearId. */
+export const linkEligibilitySchema = z.looseObject({
+  teacherSubjectId: uuid,
+  gradeScope,
+  wholeGrades: z.array(wholeGradeEligibilitySchema),
+  streams: z.array(streamEligibilitySchema),
+});
+export type LinkEligibilityResponse = z.infer<typeof linkEligibilitySchema>;
+
+/** A row of GET/PUT /teacher-subjects/:teacherSubjectId/streams. */
+export const streamEligibilityRowSchema = z.looseObject({
+  id: uuid,
+  teacherSubjectId: uuid,
+  streamId: uuid,
+  stream: z.looseObject({ id: uuid, name: z.string(), code: z.string(), gradeId: uuid, grade: z.looseObject({ id: uuid, name: z.string(), displayOrder: z.number(), academicYearId: uuid }) }),
+});
+export type StreamEligibilityRow = z.infer<typeof streamEligibilityRowSchema>;
+
+/** `streamEligibility` of GET /teachers/:id/subjects (list only): the link's single-stream eligibility in every year. Grade rows are not repeated here. */
+export const linkStreamRefSchema = z.looseObject({
+  streamId: uuid,
+  streamName: z.string(),
+  streamCode: z.string(),
+  gradeId: uuid,
+  gradeName: z.string(),
+  academicYearId: uuid,
+});
+export type LinkStreamRef = z.infer<typeof linkStreamRefSchema>;
+
+/** GET /teachers/:id/subjects item. Every pre-existing field is unchanged; `streamEligibility` is new (absent on older servers: treated as none). */
+export const teacherSubjectLinkSchema = z.looseObject({
+  id: uuid,
+  teacherId: uuid,
+  subjectId: uuid,
+  type: z.enum(["PRIMARY", "SECONDARY"]),
+  gradeScope,
+  subject: refCode,
+  streamEligibility: z.array(linkStreamRefSchema).optional(),
+});
+
+// ----------------------------------------------------------------- teacher workload capacity
+// Backend: src/modules/teacher-workload (e2e/dashboard/teacher-workload-contracts.md). All figures are computed by the backend; the frontend never
+// totals per-teacher workload itself (CAPABILITY-BOUNDARIES X9).
+
+/** GET /teachers/:id/workload and each row of GET /teacher-workloads. Year figures are null when no academic year was given. */
+export const teacherWorkloadSchema = z.looseObject({
+  teacherId: uuid,
+  name: z.string(),
+  isActive: z.boolean(),
+  /** The effective maximum: the configured value, or the default. */
+  maxWeeklyPeriods: z.number(),
+  configuredMaxWeeklyPeriods: z.number().nullable(),
+  isDefault: z.boolean(),
+  defaultMaxWeeklyPeriods: z.number(),
+  hardMaxWeeklyPeriods: z.number(),
+  academicYearId: uuid.nullable(),
+  /** Days × periods per day of the year's schedule; null without a usable schedule. */
+  weeklySlots: z.number().nullable(),
+  /** Periods of the teacher's explicit (pinned) section assignments in the year. */
+  assignedPeriods: z.number().nullable(),
+  /** Lessons in the year's published timetable. */
+  scheduledPeriods: z.number().nullable(),
+  /** max(0, min(maxWeeklyPeriods, weeklySlots) − assignedPeriods). */
+  availableCapacity: z.number().nullable(),
+});
+export type TeacherWorkload = z.infer<typeof teacherWorkloadSchema>;
+
+/** GET /teacher-workloads?academicYearId= */
+export const teacherWorkloadListSchema = z.looseObject({
+  academicYearId: uuid,
+  weeklySlots: z.number().nullable(),
+  defaultMaxWeeklyPeriods: z.number(),
+  hardMaxWeeklyPeriods: z.number(),
+  totals: z.looseObject({ teachers: z.number(), maxWeeklyPeriods: z.number(), assignedPeriods: z.number(), scheduledPeriods: z.number(), availableCapacity: z.number() }),
+  teachers: z.array(teacherWorkloadSchema),
+});
+export type TeacherWorkloadList = z.infer<typeof teacherWorkloadListSchema>;
+
+/** `breakdown.subjectCapacity` of GET /timetable-feasibility: one subject across its grades/streams, every eligible teacher counted ONCE. */
+export const subjectCapacityRowSchema = z.looseObject({
+  subjectId: uuid,
+  subjectName: z.string(),
+  groupCount: z.number(),
+  sectionCount: z.number(),
+  unassignedPeriods: z.number(),
+  eligibleTeacherCount: z.number(),
+  eligibleRemainingCapacity: z.number(),
+  shortfall: z.number(),
+});
+export type SubjectCapacityRow = z.infer<typeof subjectCapacityRowSchema>;
