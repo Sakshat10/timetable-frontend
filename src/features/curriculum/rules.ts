@@ -171,11 +171,6 @@ export function updateDetail(update: ReplaceCurriculumResult["plan"]["update"][n
   };
 }
 
-export const COPY_SKIP_REASON: Record<CopyCurriculumResult["skipped"][number]["reason"], string> = {
-  ALREADY_REQUIRED: "Already in this curriculum (kept as it is)",
-  SECTION_SPECIFIC_NOT_COPIED: "Limited to selected sections in the source, so not copied",
-};
-
 // ------------------------------------------------------------------ groups, sources, demand
 
 export interface GroupRef {
@@ -188,6 +183,7 @@ export interface GroupOption extends GroupRef {
   id: string;
   label: string;
   subjectCount: number;
+  totalPeriods: number;
 }
 
 /** Grade/stream curricula that can be copied into `target` (any other group of the year that has subjects). */
@@ -197,10 +193,62 @@ export function copySources(overview: CurriculumOverview, target: GroupRef): Gro
     for (const group of grade.curricula) {
       const ref = { gradeId: grade.id, streamId: group.streamId };
       if (groupId(ref) === groupId(target) || group.requirements.length === 0) continue;
-      out.push({ ...ref, id: groupId(ref), label: group.label, subjectCount: group.requirements.length });
+      out.push({ ...ref, id: groupId(ref), label: group.label, subjectCount: group.requirements.length, totalPeriods: group.totalPeriods });
     }
   }
   return out;
+}
+
+export type CopyOutcome = "COPY" | CopyCurriculumResult["skipped"][number]["reason"];
+
+export interface CopyPlanRow {
+  requirement: CurriculumRequirement;
+  outcome: CopyOutcome;
+  /** For ALREADY_REQUIRED: the destination's own value, which is kept. */
+  existing?: CurriculumRequirement;
+}
+
+export interface CopyPlan {
+  source: CurriculumGroup;
+  target: CurriculumGroup;
+  /** Every source requirement, in the backend's order (subject name), with what the copy will do with it. */
+  rows: CopyPlanRow[];
+  toCopy: CopyPlanRow[];
+  copyPeriods: number;
+  alreadyRequired: number;
+  sectionSpecific: number;
+}
+
+/**
+ * What POST /curriculum/copy will do, computed from the overview the page already shows (mirrors
+ * curriculum.service.ts copyCurriculum): it only ADDS. A subject the destination already has is kept unchanged
+ * (ALREADY_REQUIRED, checked first); a source requirement limited to selected sections is not copied
+ * (SECTION_SPECIFIC_NOT_COPIED); everything else is added with its periods and optional flag. The backend's answer
+ * stays authoritative: the dialog reports what it actually created.
+ */
+export function copyPlan(overview: CurriculumOverview, sourceRef: GroupRef, targetRef: GroupRef): CopyPlan | null {
+  const source = findGroup(overview, sourceRef)?.group;
+  const target = findGroup(overview, targetRef)?.group;
+  if (!source || !target || groupId(sourceRef) === groupId(targetRef)) return null;
+  const existing = new Map(target.requirements.map((r) => [r.subject.id, r]));
+  const rows = [...source.requirements]
+    .sort((a, b) => a.subject.name.localeCompare(b.subject.name) || a.id.localeCompare(b.id))
+    .map((requirement): CopyPlanRow => {
+      const kept = existing.get(requirement.subject.id);
+      if (kept) return { requirement, outcome: "ALREADY_REQUIRED", existing: kept };
+      if (requirement.sectionScope === "SELECTED_SECTIONS") return { requirement, outcome: "SECTION_SPECIFIC_NOT_COPIED" };
+      return { requirement, outcome: "COPY" };
+    });
+  const toCopy = rows.filter((r) => r.outcome === "COPY");
+  return {
+    source,
+    target,
+    rows,
+    toCopy,
+    copyPeriods: toCopy.reduce((sum, r) => sum + r.requirement.periodsPerWeek, 0),
+    alreadyRequired: rows.filter((r) => r.outcome === "ALREADY_REQUIRED").length,
+    sectionSpecific: rows.filter((r) => r.outcome === "SECTION_SPECIFIC_NOT_COPIED").length,
+  };
 }
 
 export type DemandStatus = "unknown" | "over" | "exact" | "under";
