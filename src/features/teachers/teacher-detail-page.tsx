@@ -16,6 +16,7 @@ import { sectionLabel } from "@/lib/format";
 import type { SectionAssignment } from "@/lib/api/types";
 import { useTeacher, useTeacherYearAssignments } from "./hooks";
 import { SubjectEligibilitySection } from "./subject-eligibility-section";
+import { TeacherWorkloadSection } from "./workload-ui";
 import { useTeacherActions } from "./teacher-actions";
 
 export function TeacherDetailPage({ teacherId }: { teacherId: string }) {
@@ -99,6 +100,7 @@ export function TeacherDetailPage({ teacherId }: { teacherId: string }) {
         />
       </Panel>
 
+      <TeacherWorkloadSection teacherId={t.id} year={year} />
       <SubjectEligibilitySection teacher={t} />
       <TeacherPinsSection teacherId={t.id} teacherName={t.name} />
       {dialogs}
