@@ -1,5 +1,5 @@
 import { isApiError } from "@/lib/api/errors";
-import type { CreateTeacherBody, GradeEligibility, GradeScope, Teacher, TeacherSubjectLink, UpdateTeacherBody } from "@/lib/api/types";
+import type { CreateTeacherBody, GradeScope, Teacher, UpdateTeacherBody } from "@/lib/api/types";
 
 /** Mirrors the backend normalisation (teacher.schema.ts): trim, upper-case, empty becomes null. */
 export function normaliseEmployeeCode(value: string | null | undefined): string | null {
@@ -84,50 +84,12 @@ export function bulkServerErrors(error: unknown): { rows: Record<number, { name?
 
 // ------------------------------------------------------------------ eligibility (PHASE-0-AUDIT §1.7, §3.1)
 
-/** GET /teacher-subjects/:id/grades returns rows for every academic year: keep this year's only. */
-export function rowsForYear(rows: readonly GradeEligibility[] | undefined, yearId: string): GradeEligibility[] {
-  return (rows ?? []).filter((row) => row.grade.academicYearId === yearId);
-}
-
-export type LinkEligibility =
-  | { kind: "ALL_GRADES" }
-  /** SELECTED_GRADES with no row in this year: eligible for NO grade (nothing is permitted by omission). */
-  | { kind: "NONE" }
-  | { kind: "SELECTED"; gradeIds: string[] };
-
-export function linkEligibility(link: Pick<TeacherSubjectLink, "gradeScope">, rows: readonly GradeEligibility[] | undefined, yearId: string): LinkEligibility {
-  if (link.gradeScope === "ALL_GRADES") return { kind: "ALL_GRADES" };
-  const gradeIds = rowsForYear(rows, yearId).map((row) => row.gradeId);
-  return gradeIds.length === 0 ? { kind: "NONE" } : { kind: "SELECTED", gradeIds };
-}
-
-/** Whether a link makes its teacher grade-eligible for `gradeId` (which must belong to `yearId`). */
-export function isEligibleForGrade(
-  link: Pick<TeacherSubjectLink, "gradeScope">,
-  rows: readonly GradeEligibility[] | undefined,
-  gradeId: string,
-  yearId: string,
-): boolean {
-  const eligibility = linkEligibility(link, rows, yearId);
-  if (eligibility.kind === "ALL_GRADES") return true;
-  if (eligibility.kind === "NONE") return false;
-  return eligibility.gradeIds.includes(gradeId);
-}
-
 export const GRADE_SCOPE_LABEL: Record<GradeScope, string> = {
   SELECTED_GRADES: "Selected grades",
   ALL_GRADES: "All grades",
 };
 
 export const LINK_TYPE_LABEL = { PRIMARY: "Primary", SECONDARY: "Secondary" } as const;
-
-/** Short summary for a link's eligibility in the selected year. */
-export function eligibilitySummary(eligibility: LinkEligibility, gradeNames: (id: string) => string | undefined): string {
-  if (eligibility.kind === "ALL_GRADES") return "All grades";
-  if (eligibility.kind === "NONE") return "Not eligible for any grade yet";
-  const names = eligibility.gradeIds.map((id) => gradeNames(id)).filter((name): name is string => Boolean(name));
-  return names.length > 0 ? names.join(", ") : `${eligibility.gradeIds.length} grade(s)`;
-}
 
 export type StatusFilter = "active" | "inactive" | "all";
 
