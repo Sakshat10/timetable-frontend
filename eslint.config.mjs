@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     ".next-*/**",
     "e2e/.results/**",
     "e2e/.auth/**",
+    // Third-party workers copied from node_modules by scripts/copy-ocr-assets.mjs (git-ignored).
+    "public/ocr/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
