@@ -38,7 +38,19 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }];
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Workers of the teacher import (tesseract.js, pdf.js), copied by scripts/copy-ocr-assets.mjs. A worker gets the CSP
+      // of its own response: same-origin scripts and fetches only, plus 'wasm-unsafe-eval' so they can compile their
+      // WebAssembly (it does not allow JavaScript eval). Pages keep their strict nonce policy (src/lib/security/csp.ts).
+      {
+        source: "/ocr/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'" },
+          { key: "Cache-Control", value: "public, max-age=86400" },
+        ],
+      },
+    ];
   },
 };
 
