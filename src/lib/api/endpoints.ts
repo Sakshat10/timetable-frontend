@@ -14,6 +14,11 @@ import {
   cancelAbsenceResultSchema,
   candidatesSchema,
   checked,
+  linkEligibilitySchema,
+  streamEligibilityRowSchema,
+  teacherSubjectLinkSchema,
+  teacherWorkloadListSchema,
+  teacherWorkloadSchema,
   copyCurriculumResultSchema,
   coverDetailSchema,
   coverListSchema,
@@ -125,9 +130,29 @@ export const teachersApi = {
   },
   update: (id: string, body: T.UpdateTeacherBody) => api<T.Teacher>("PATCH", `/api/teachers/${enc(id)}`, { body }),
   remove: (id: string) => api<T.DeleteResult>("DELETE", `/api/teachers/${enc(id)}`),
-  subjects: (teacherId: string) => api<T.TeacherSubjectLink[]>("GET", `/api/teachers/${enc(teacherId)}/subjects`),
+  subjects: async (teacherId: string) => {
+    const links = await api<T.TeacherSubjectLink[]>("GET", `/api/teachers/${enc(teacherId)}/subjects`);
+    checked(z.array(teacherSubjectLinkSchema), links, "GET /teachers/:id/subjects");
+    return links;
+  },
+  /** Maximum, assigned and available weekly periods of one teacher in a year (all computed by the backend). */
+  workload: async (teacherId: string, academicYearId: string) =>
+    checked(teacherWorkloadSchema, await api<unknown>("GET", `/api/teachers/${enc(teacherId)}/workload`, { query: { academicYearId } }), "GET /teachers/:id/workload"),
+  /** Sets (1..hard maximum) or clears (null = system default) the maximum. 409 when below the workload the teacher already carries. */
+  setMaxWeeklyPeriods: async (teacherId: string, body: T.SetMaxWeeklyPeriodsBody, academicYearId?: string) =>
+    checked(
+      teacherWorkloadSchema,
+      await api<unknown>("PATCH", `/api/teachers/${enc(teacherId)}/workload`, { body, query: academicYearId ? { academicYearId } : undefined }),
+      "PATCH /teachers/:id/workload",
+    ),
   linkSubject: (teacherId: string, body: T.CreateTeacherSubjectBody) =>
     api<T.TeacherSubjectLink>("POST", `/api/teachers/${enc(teacherId)}/subjects`, { body }),
+};
+
+export const teacherWorkloadsApi = {
+  /** Every teacher of the school for a year, in name order, with backend totals (each teacher counted once). */
+  list: async (academicYearId: string) =>
+    checked(teacherWorkloadListSchema, await api<unknown>("GET", "/api/teacher-workloads", { query: { academicYearId } }), "GET /teacher-workloads"),
 };
 
 export const teacherSubjectsApi = {
@@ -138,6 +163,17 @@ export const teacherSubjectsApi = {
   addGrade: (linkId: string, gradeId: string) =>
     api<T.GradeEligibility>("POST", `/api/teacher-subjects/${enc(linkId)}/grades`, { body: { gradeId } }),
   removeGrade: (linkId: string, gradeId: string) => api<T.DeleteResult>("DELETE", `/api/teacher-subjects/${enc(linkId)}/grades/${enc(gradeId)}`),
+  /** Whole grades, single streams and scope in one answer, for EVERY academic year: filter by academicYearId. */
+  eligibility: async (linkId: string) =>
+    checked(linkEligibilitySchema, await api<unknown>("GET", `/api/teacher-subjects/${enc(linkId)}/eligibility`), "GET /teacher-subjects/:id/eligibility"),
+  streams: async (linkId: string) =>
+    checked(z.array(streamEligibilityRowSchema), await api<unknown>("GET", `/api/teacher-subjects/${enc(linkId)}/streams`), "GET /teacher-subjects/:id/streams"),
+  addStream: async (linkId: string, streamId: string) =>
+    checked(streamEligibilityRowSchema, await api<unknown>("POST", `/api/teacher-subjects/${enc(linkId)}/streams`, { body: { streamId } }), "POST /teacher-subjects/:id/streams"),
+  /** Atomically replaces the link's stream eligibility in ONE draft academic year (an empty list removes them all). Grades are not touched. */
+  replaceStreams: async (linkId: string, body: T.ReplaceStreamEligibilityBody) =>
+    checked(z.array(streamEligibilityRowSchema), await api<unknown>("PUT", `/api/teacher-subjects/${enc(linkId)}/streams`, { body }), "PUT /teacher-subjects/:id/streams"),
+  removeStream: (linkId: string, streamId: string) => api<T.DeleteResult>("DELETE", `/api/teacher-subjects/${enc(linkId)}/streams/${enc(streamId)}`),
 };
 
 // ------------------------------------------------------------------ section-specific assignments (§1.8)

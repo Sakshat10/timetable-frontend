@@ -30,6 +30,7 @@ export function AddSubjectDialog({
   teacherName,
   subjects,
   linkedSubjectIds,
+  onAdded,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -38,6 +39,8 @@ export function AddSubjectDialog({
   teacherName: string;
   subjects: readonly Subject[];
   linkedSubjectIds: ReadonlySet<string>;
+  /** Called with the new link's id (the page opens its eligibility editor). */
+  onAdded?: (linkId: string) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -49,6 +52,7 @@ export function AddSubjectDialog({
             teacherName={teacherName}
             subjects={subjects.filter((s) => !linkedSubjectIds.has(s.id))}
             onDone={() => onOpenChange(false)}
+            onAdded={onAdded}
           />
         ) : null}
       </DialogContent>
@@ -62,12 +66,14 @@ function AddSubjectForm({
   teacherName,
   subjects,
   onDone,
+  onAdded,
 }: {
   yearId: string;
   teacherId: string;
   teacherName: string;
   subjects: readonly Subject[];
   onDone: () => void;
+  onAdded?: (linkId: string) => void;
 }) {
   const link = useLinkSubject(yearId, teacherId);
   const [formError, setFormError] = useState<string | null>(null);
@@ -80,8 +86,9 @@ function AddSubjectForm({
       const created = await link.mutateAsync(values);
       notifySuccess(
         "Subject added",
-        values.gradeScope === "SELECTED_GRADES" ? `Now tick the grades ${teacherName} may teach ${created.subject.name} to.` : undefined,
+        values.gradeScope === "SELECTED_GRADES" ? `Now choose the grades and streams ${teacherName} may teach ${created.subject.name} to.` : undefined,
       );
+      if (values.gradeScope === "SELECTED_GRADES") onAdded?.(created.id);
       onDone();
     } catch (error) {
       if (isApiError(error) && error.uncertain) {
@@ -146,7 +153,7 @@ function AddSubjectForm({
                     <FieldLabel htmlFor="link-scope-selected" className="font-normal">
                       Selected grades
                     </FieldLabel>
-                    <FieldDescription>You tick the grades for each academic year. Until you do, the teacher is not eligible for any grade.</FieldDescription>
+                    <FieldDescription>You choose entire grades or single streams for each academic year. Until you do, the teacher is not eligible for any grade.</FieldDescription>
                   </FieldContent>
                 </Field>
                 <Field orientation="horizontal">
@@ -155,7 +162,7 @@ function AddSubjectForm({
                     <FieldLabel htmlFor="link-scope-all" className="font-normal">
                       All grades
                     </FieldLabel>
-                    <FieldDescription>Eligible for every grade in every academic year.</FieldDescription>
+                    <FieldDescription>Eligible for every current and future grade and stream, in every academic year.</FieldDescription>
                   </FieldContent>
                 </Field>
               </RadioGroup>

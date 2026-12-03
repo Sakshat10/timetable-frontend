@@ -170,23 +170,33 @@ test("subject link and grade eligibility; pin and unpin an assignment", async ({
   await dialog.getByRole("button", { name: "Add subject" }).click();
   await expect(dialog).toBeHidden();
 
+  // Stream-level eligibility: Class 11 Commerce only (the editor opens for a subject that was just added).
   const mathRow = page.getByTestId("link-row-MATH");
-  await expect(mathRow).toContainText("Not eligible for any grade yet");
-  await mathRow.getByRole("checkbox", { name: "Mathematics: eligible for Class 11" }).click();
-  await expect(mathRow).not.toContainText("Not eligible for any grade yet");
-  await expect(mathRow.getByRole("checkbox", { name: "Mathematics: eligible for Class 11" })).toBeChecked();
-  await expect(mathRow.getByRole("checkbox", { name: "Mathematics: eligible for Grade 8" })).not.toBeChecked();
+  await expect(mathRow).toContainText("Not eligible for any grade in 2027-28 yet");
+  await mathRow.getByRole("checkbox", { name: "Mathematics: Class 11 Commerce" }).check();
+  await expect(mathRow.getByRole("checkbox", { name: "Mathematics: Class 11, entire grade (all streams)" })).not.toBeChecked();
+  await mathRow.getByRole("button", { name: "Save eligibility" }).click();
+  await expect(page.getByText("Mathematics: eligibility saved")).toBeVisible();
+  await expect(mathRow.getByRole("list", { name: "Mathematics: eligible in 2027-28" })).toHaveText("Class 11· Commerce");
+  await expect(mathRow.getByRole("checkbox", { name: "Mathematics: Class 11 Science" })).not.toBeChecked();
+  await expect(mathRow.getByRole("checkbox", { name: "Mathematics: Grade 8, entire grade" })).not.toBeChecked();
   await expect(page.getByText("Not pinned to any class")).toBeVisible();
 
   // Assignments: unpinned cells read "Automatic", never a teacher name.
   await page.goto(`/years/${DRAFT_YEAR}/assignments`);
   await expect(page.getByText(/Optional: pin a specific teacher/)).toBeVisible();
-  // A Grade 8 cell: the teacher is listed but disabled (eligible for Class 11 only).
+  // A Grade 8 cell: the teacher is listed but disabled (eligible for Class 11 Commerce only).
   await page.getByRole("button", { name: /^Mathematics, Section A: pinned to .*Edit pin$/ }).click();
   const pinDialog = page.getByRole("dialog");
   const ineligible = pinDialog.getByRole("radio", { name: new RegExp(teacher.name) });
   await expect(ineligible).toBeDisabled();
   await expect(ineligible).toHaveAccessibleDescription("Not eligible for Grade 8");
+  await pinDialog.getByRole("button", { name: "Cancel" }).click();
+  // Same grade, other stream: Class 11 Science is not covered by a Commerce eligibility.
+  await page.getByRole("button", { name: /^Mathematics, Science A: (automatic\. Pin a teacher|pinned to .*Edit pin)$/ }).click();
+  const otherStream = pinDialog.getByRole("radio", { name: new RegExp(teacher.name) });
+  await expect(otherStream).toBeDisabled();
+  await expect(otherStream).toHaveAccessibleDescription("Not eligible for Class 11 Science");
   await pinDialog.getByRole("button", { name: "Cancel" }).click();
 
   const cell = page.getByRole("button", { name: "Mathematics, Commerce A: automatic. Pin a teacher" });
@@ -226,8 +236,11 @@ test("the ACTIVE year shows setup locked (read-only)", async ({ page }) => {
 
   if (teacher) {
     await page.goto(`/years/${ACTIVE_YEAR}/teachers/${teacher.id}`);
-    await expect(page.getByText(/Grade eligibility for 2026-27 can’t be changed/)).toBeVisible();
-    for (const box of await page.getByRole("checkbox", { name: /Mathematics: eligible for/ }).all()) await expect(box).toBeDisabled();
+    await expect(page.getByText(/Grade and stream eligibility for 2026-27 can’t be changed/)).toBeVisible();
+    const math = page.getByTestId("link-row-MATH");
+    await math.getByRole("button", { name: "Show grades and streams" }).click();
+    for (const box of await math.getByRole("checkbox").all()) await expect(box).toBeDisabled();
+    await expect(math.getByRole("button", { name: "Save eligibility" })).toHaveCount(0);
   }
 });
 

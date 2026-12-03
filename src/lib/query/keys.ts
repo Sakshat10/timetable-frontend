@@ -17,9 +17,13 @@ export const qk = {
 
   subjects: () => ["subjects"] as const,
   teachers: () => ["teachers"] as const,
+  /** Workload figures of a year (list and single teacher are nested here, so one invalidation refreshes both). */
+  teacherWorkloads: (yearId: string) => ["teacher-workloads", yearId] as const,
+  teacherWorkload: (yearId: string, teacherId: string) => ["teacher-workloads", yearId, teacherId] as const,
   teacher: (id: string) => ["teachers", id] as const,
   teacherLinks: (teacherId: string) => ["teachers", teacherId, "links"] as const,
   linkGrades: (linkId: string) => ["teacher-links", linkId, "grades"] as const,
+  linkEligibility: (linkId: string) => ["teacher-links", linkId, "eligibility"] as const,
 
   assignments: (yearId: string) => ["assignments", yearId] as const,
   schedule: (yearId: string) => ["schedule", yearId] as const,

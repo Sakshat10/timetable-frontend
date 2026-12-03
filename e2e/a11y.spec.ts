@@ -109,3 +109,20 @@ test("keyboard: the year switcher's accessible name contains its visible text", 
   const name = `Academic year ${seed().academicYears.current.name}`;
   await expect(page.getByRole("button", { name: new RegExp(`^${name}.*change academic year$`) })).toBeVisible();
 });
+
+test("a11y: teacher import (upload, review with errors and warnings, row editor)", async ({ page }) => {
+  await open(page, `/years/${future()}/teachers/import`);
+  expect(await scan(page)).toEqual([]);
+  // Nothing is written: the file only reaches the review step.
+  const csv = [
+    "Teacher name,Employee code,Email,Primary subject,Additional subjects,Eligibility mode,Eligible grades,Status",
+    "A11y One,A11Y-1,one@example.invalid,Maths,Physics,,\"8, 11 Commerce\",Active",
+    "A11y Two,A11Y-1,,Geography,,,15,Maybe",
+  ].join("\n");
+  await page.getByLabel("Teacher list file").setInputFiles({ name: "a11y.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByRole("table", { name: "Teachers to import" })).toBeVisible();
+  expect(await scan(page)).toEqual([]);
+  await page.getByRole("button", { name: /^Edit row 3/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await scan(page)).toEqual([]);
+});

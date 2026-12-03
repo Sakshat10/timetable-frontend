@@ -1,7 +1,7 @@
 import { isApiError } from "@/lib/api/errors";
 import type { CurriculumOverview } from "@/lib/api/schemas";
 import type { GradeEligibility, SectionAssignment, TeacherListItem, TeacherSubjectLink } from "@/lib/api/types";
-import { isEligibleForGrade } from "@/features/teachers/rules";
+import { isEligibleForSection } from "@/features/teachers/eligibility";
 
 // ------------------------------------------------------------------ grid model (from GET /curriculum)
 
@@ -24,6 +24,8 @@ export interface GridGroup {
   key: string;
   gradeId: string;
   gradeName: string;
+  /** The stream of this block's sections (null for an unstreamed grade): eligibility is checked per stream. */
+  streamId: string | null;
   streamName: string | null;
   label: string;
   sections: GridSection[];
@@ -42,6 +44,7 @@ export function buildGrid(overview: Pick<CurriculumOverview, "grades"> | undefin
           key: `${grade.id}:${group.streamId ?? "none"}`,
           gradeId: grade.id,
           gradeName: grade.name,
+          streamId: group.streamId,
           streamName: group.stream?.name ?? null,
           label: group.label,
           sections: group.sections.map((s) => ({ id: s.id, name: s.name })),
@@ -115,9 +118,9 @@ export interface Candidate {
 }
 
 /**
- * Teachers who could be pinned to (grade, subject) in this year: active, linked to the subject, and grade-eligible
- * (ALL_GRADES, or a SELECTED_GRADES link with an eligibility row for this grade in THIS year). Teachers not linked to the
- * subject are left out; linked-but-ineligible ones are returned with a reason so the picker can show them disabled.
+ * Teachers who could be pinned to (grade, stream, subject) in this year: active, linked to the subject, and eligible for the section
+ * (ALL_GRADES, an entire-grade row for this grade in THIS year, or a stream row for the section's stream: eligibility.ts). Teachers not
+ * linked to the subject are left out; linked-but-ineligible ones are returned with a reason so the picker can show them disabled.
  */
 export function buildCandidates(args: {
   teachers: readonly TeacherListItem[];
@@ -126,9 +129,11 @@ export function buildCandidates(args: {
   subjectId: string;
   gradeId: string;
   gradeName: string;
+  streamId: string | null;
+  streamName: string | null;
   yearId: string;
 }): Candidate[] {
-  const { teachers, linksByTeacher, gradesByLink, subjectId, gradeId, gradeName, yearId } = args;
+  const { teachers, linksByTeacher, gradesByLink, subjectId, gradeId, gradeName, streamId, streamName, yearId } = args;
   const order: Record<CandidateStatus, number> = { eligible: 0, loading: 1, "not-eligible": 2, inactive: 3 };
   return teachers
     .filter((t) => t.subjects.some((s) => s.id === subjectId))
@@ -141,9 +146,9 @@ export function buildCandidates(args: {
       if (link.gradeScope === "ALL_GRADES") return { teacher, status: "eligible", reason: null };
       const rows = gradesByLink.get(link.id);
       if (!rows) return { teacher, status: "loading", reason: "Checking eligibility…" };
-      return isEligibleForGrade(link, rows, gradeId, yearId)
+      return isEligibleForSection(link, rows, yearId, gradeId, streamId)
         ? { teacher, status: "eligible", reason: null }
-        : { teacher, status: "not-eligible", reason: `Not eligible for ${gradeName}` };
+        : { teacher, status: "not-eligible", reason: `Not eligible for ${gradeName}${streamName ? ` ${streamName}` : ""}` };
     })
     .sort((a, b) => order[a.status] - order[b.status] || a.teacher.name.localeCompare(b.teacher.name));
 }
@@ -156,7 +161,8 @@ export function pinErrorMessage(error: unknown): string {
   if (error.status === 400) {
     if (/inactive/i.test(message)) return "This teacher is inactive and can’t be pinned. Reactivate them on the Teachers page first.";
     if (/not assigned to teach this subject/i.test(message)) return "This teacher isn’t qualified for this subject. Add the subject on the teacher’s page first.";
-    if (/not eligible/i.test(message)) return "This teacher isn’t eligible for this grade in this year. Tick the grade on the teacher’s page first.";
+    if (/not eligible/i.test(message))
+      return `${message}. Choose the grade${/stream/i.test(message) ? " or this stream" : ""} on the teacher’s page first.`;
     if (/scope|section/i.test(message)) return `This class isn’t covered by the subject requirement: ${message}`;
   }
   return message;

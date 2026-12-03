@@ -67,9 +67,11 @@ function PinForm({
         subjectId: requirement.subjectId,
         gradeId: group.gradeId,
         gradeName: group.gradeName,
+        streamId: group.streamId,
+        streamName: group.streamName,
         yearId: year.id,
       }),
-    [teachers, data.linksByTeacher, data.gradesByLink, requirement.subjectId, group.gradeId, group.gradeName, year.id],
+    [teachers, data.linksByTeacher, data.gradesByLink, requirement.subjectId, group.gradeId, group.gradeName, group.streamId, group.streamName, year.id],
   );
   const [selected, setSelected] = useState<string>(pin?.teacherId ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +185,7 @@ function PinForm({
         )}
         <p className="text-xs text-muted-foreground">
           {eligibleCount === 1 ? "1 teacher is" : `${eligibleCount} teachers are`} eligible. Only teachers qualified for {requirement.subjectName} are listed; eligibility for
-          a grade is set on each teacher’s page.
+          a grade or stream{group.streamName ? ` (here: ${group.gradeName} ${group.streamName})` : ""} is set on each teacher’s page.
         </p>
       </fieldset>
 

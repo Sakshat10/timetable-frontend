@@ -251,18 +251,21 @@ test.describe("setup modules", () => {
     await confirm.getByRole("button", { name: "Cancel" }).click();
   });
 
-  test("curriculum: copy from another grade (reviewed first)", async ({ page }) => {
+  test("curriculum: copy from another grade (previewed, then confirmed)", async ({ page }) => {
     await openFuture(page, "curriculum");
     const target = `${BULK_GRADE} · Science`;
     await page.getByRole("button", { name: `Copy from another grade into ${target}` }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("combobox", { name: "Copy from" }).click();
-    await page.getByRole("option").first().click();
-    await dialog.getByRole("button", { name: "Review copy" }).click();
-    const added = dialog.getByRole("region", { name: "Subjects that will be added" });
-    await expect(added).toBeVisible();
-    const count = await added.getByRole("listitem").count();
+    await expect(dialog.getByLabel("Destination")).toContainText(target);
+    await dialog.getByRole("radiogroup", { name: "Copy from" }).getByRole("radio").first().click();
+    const preview = dialog.getByRole("region", { name: /^Curriculum of / });
+    await expect(preview.getByRole("row").nth(1)).toBeVisible();
+    const count = await preview.getByText("Will be added").count();
     expect(count).toBeGreaterThan(0);
+    await dialog.getByRole("button", { name: "Review copy" }).click();
+    // A destination that already has subjects must be acknowledged explicitly.
+    const ack = dialog.getByRole("checkbox", { name: /I understand/ });
+    if (await ack.isVisible()) await ack.check();
     await dialog.getByRole("button", { name: /^Copy \d+ subjects?$/ }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText(`into ${target}`)).toBeVisible();

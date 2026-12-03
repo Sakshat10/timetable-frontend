@@ -89,6 +89,7 @@ export const SEGMENT_LABEL: Record<string, string> = {
   subjects: "Subjects",
   curriculum: "Curriculum",
   teachers: "Teachers",
+  import: "Import teachers",
   assignments: "Assignments",
   schedule: "Schedule",
   generate: "Generate",

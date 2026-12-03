@@ -1,9 +1,10 @@
 "use client";
 
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { assignmentsApi, gradesApi, subjectsApi, teacherSubjectsApi, teachersApi } from "@/lib/api/endpoints";
-import type { CreateTeacherBody, CreateTeacherSubjectBody, TeacherSubjectLink, UpdateTeacherBody, UpdateTeacherSubjectBody } from "@/lib/api/types";
+import { assignmentsApi, curriculumApi, subjectsApi, teacherSubjectsApi, teacherWorkloadsApi, teachersApi } from "@/lib/api/endpoints";
+import type { CreateTeacherBody, CreateTeacherSubjectBody, SetMaxWeeklyPeriodsBody, TeacherSubjectLink, UpdateTeacherBody, UpdateTeacherSubjectBody } from "@/lib/api/types";
 import { qk } from "@/lib/query/keys";
+import { runSave, sortGrades, type EligibilityGrade, type SavePlan } from "./eligibility";
 
 /** Local keys, nested under the shared prefixes so the documented invalidations cover them. */
 export const teacherKeys = {
@@ -35,17 +36,14 @@ export function useTeacherLinks(teacherId: string | null) {
   });
 }
 
-/** Grade-eligibility rows for each SELECTED_GRADES link (rows of every year; filter with rowsForYear). */
-export function useLinkGrades(links: readonly Pick<TeacherSubjectLink, "id" | "gradeScope">[] | undefined, enabled = true) {
-  const selected = (links ?? []).filter((link) => link.gradeScope === "SELECTED_GRADES");
+/** GET /teacher-subjects/:id/eligibility for each link (whole grades + streams, every year; filter with selectionForYear). */
+export function useLinkEligibility(links: readonly Pick<TeacherSubjectLink, "id">[] | undefined, enabled = true) {
+  const list = links ?? [];
   return useQueries({
-    queries: selected.map((link) => ({
-      queryKey: qk.linkGrades(link.id),
-      queryFn: () => teacherSubjectsApi.grades(link.id),
-      enabled,
-    })),
+    queries: list.map((link) => ({ queryKey: qk.linkEligibility(link.id), queryFn: () => teacherSubjectsApi.eligibility(link.id), enabled })),
     combine: (results) => ({
-      byLink: new Map(selected.map((link, index) => [link.id, results[index]?.data])),
+      byLink: new Map(list.map((link, index) => [link.id, results[index]?.data])),
+      errorByLink: new Map(list.map((link, index) => [link.id, results[index]?.error ?? null])),
       pending: results.some((r) => r.isPending),
       error: results.find((r) => r.error)?.error ?? null,
       refetch: () => Promise.all(results.map((r) => r.refetch())),
@@ -53,12 +51,37 @@ export function useLinkGrades(links: readonly Pick<TeacherSubjectLink, "id" | "g
   });
 }
 
-export function useSubjects() {
-  return useQuery({ queryKey: qk.subjects(), queryFn: () => subjectsApi.list() });
+/** Grades of a year WITH their streams (from the curriculum overview), for the eligibility editor. */
+export function useEligibilityGrades(yearId: string) {
+  return useQuery({
+    queryKey: qk.curriculum(yearId),
+    queryFn: () => curriculumApi.overview(yearId),
+    select: (overview): EligibilityGrade[] =>
+      sortGrades(overview.grades.map((g) => ({ id: g.id, name: g.name, displayOrder: g.displayOrder, streams: [...g.streams].sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ id: s.id, name: s.name, code: s.code })) }))),
+  });
 }
 
-export function useYearGrades(yearId: string) {
-  return useQuery({ queryKey: qk.grades(yearId), queryFn: () => gradesApi.list(yearId) });
+/**
+ * Saves one link's eligibility for one year (whole grades + streams) with the plan of eligibility.ts. Whatever happens, the link's data is
+ * refetched afterwards, so the editor always shows the server's state (also after a partial failure).
+ */
+export function useSaveEligibility(yearId: string, teacherId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ linkId, plan, grades }: { linkId: string; plan: SavePlan; grades: readonly EligibilityGrade[] }) => runSave(teacherSubjectsApi, linkId, yearId, plan, grades),
+    onSettled: (_d, _e, { linkId }) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: qk.linkEligibility(linkId) }),
+        client.invalidateQueries({ queryKey: qk.linkGrades(linkId) }),
+        client.invalidateQueries({ queryKey: qk.teacherLinks(teacherId) }),
+        client.invalidateQueries({ queryKey: qk.teachers() }),
+        invalidateGenerationInput(client, yearId),
+      ]),
+  });
+}
+
+export function useSubjects() {
+  return useQuery({ queryKey: qk.subjects(), queryFn: () => subjectsApi.list() });
 }
 
 export function useTeacherYearAssignments(yearId: string, teacherId: string) {
@@ -119,6 +142,7 @@ async function afterLinkWrite(client: QueryClient, yearId: string, teacherId: st
     client.invalidateQueries({ queryKey: qk.teacherLinks(teacherId) }),
     client.invalidateQueries({ queryKey: qk.teachers() }),
     linkId ? client.invalidateQueries({ queryKey: qk.linkGrades(linkId) }) : Promise.resolve(),
+    linkId ? client.invalidateQueries({ queryKey: qk.linkEligibility(linkId) }) : Promise.resolve(),
     invalidateGenerationInput(client, yearId),
   ]);
 }
@@ -147,16 +171,38 @@ export function useRemoveLink(yearId: string, teacherId: string) {
   });
 }
 
-export function useToggleGrade(yearId: string, teacherId: string) {
+// ------------------------------------------------------------------ workload capacity (backend figures only)
+
+/** Maximum, assigned and available weekly periods of every teacher in a year (GET /teacher-workloads). */
+export function useTeacherWorkloads(yearId: string) {
+  return useQuery({ queryKey: qk.teacherWorkloads(yearId), queryFn: () => teacherWorkloadsApi.list(yearId) });
+}
+
+/** One teacher's workload in a year (GET /teachers/:id/workload). */
+export function useTeacherWorkload(yearId: string, teacherId: string | null) {
+  return useQuery({ queryKey: qk.teacherWorkload(yearId, teacherId ?? ""), queryFn: () => teachersApi.workload(teacherId ?? "", yearId), enabled: Boolean(teacherId) });
+}
+
+/** Refreshes every workload figure, the readiness report and the generation inputs from the backend. */
+export function useRefreshWorkload(yearId: string) {
   const client = useQueryClient();
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ["teacher-workloads"] }),
+      client.invalidateQueries({ queryKey: qk.teachers() }),
+      invalidateGenerationInput(client, yearId),
+    ]).then(() => undefined);
+}
+
+/**
+ * Sets or clears a teacher's maximum weekly periods. Afterwards (success or not) everything is refreshed from the backend, unless
+ * `deferRefresh` is set: then the caller refreshes ONCE after several saves (useRefreshWorkload), so the readiness check (rate-limited by
+ * the backend) is not re-run per teacher. Nothing is assigned or changed in any timetable.
+ */
+export function useSetMaxWeeklyPeriods(yearId: string, { deferRefresh = false }: { deferRefresh?: boolean } = {}) {
+  const refresh = useRefreshWorkload(yearId);
   return useMutation({
-    mutationFn: ({ linkId, gradeId, eligible }: { linkId: string; gradeId: string; eligible: boolean }) =>
-      eligible ? teacherSubjectsApi.addGrade(linkId, gradeId) : teacherSubjectsApi.removeGrade(linkId, gradeId),
-    onSettled: (_d, _e, { linkId }) =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: qk.linkGrades(linkId) }),
-        client.invalidateQueries({ queryKey: qk.teacherLinks(teacherId) }),
-        invalidateGenerationInput(client, yearId),
-      ]),
+    mutationFn: ({ teacherId, body }: { teacherId: string; body: SetMaxWeeklyPeriodsBody }) => teachersApi.setMaxWeeklyPeriods(teacherId, body, yearId),
+    onSettled: () => (deferRefresh ? undefined : refresh()),
   });
 }

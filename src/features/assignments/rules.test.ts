@@ -35,7 +35,7 @@ const eligibility = (linkId: string, gradeId: string, academicYearId = YEAR): Gr
 });
 
 describe("buildCandidates", () => {
-  const base = { subjectId: MATH, gradeId: "g8", gradeName: "Grade 8", yearId: YEAR };
+  const base = { subjectId: MATH, gradeId: "g8", gradeName: "Grade 8", streamId: null, streamName: null, yearId: YEAR };
 
   it("includes only teachers linked to the subject and ranks eligible first", () => {
     const teachers = [teacher("a"), teacher("b", true, ["art"]), teacher("c", false), teacher("d"), teacher("e")];
@@ -66,6 +66,23 @@ describe("buildCandidates", () => {
       gradesByLink: new Map([["link-x", [eligibility("link-x", "g8", "other-year")]]]),
     });
     expect(result[0]?.status).toBe("not-eligible");
+  });
+
+  it("checks the section's stream: a stream row covers that stream only; an entire-grade row covers every stream", () => {
+    const g11 = { ...base, gradeId: "g11", gradeName: "Class 11" };
+    const commerceOnly = { ...link("c", "SELECTED_GRADES"), streamEligibility: [{ streamId: "s-com", streamName: "Commerce", streamCode: "COM", gradeId: "g11", gradeName: "Class 11", academicYearId: YEAR }] };
+    const wholeGrade = link("w", "SELECTED_GRADES");
+    const otherYear = { ...link("o", "SELECTED_GRADES"), streamEligibility: [{ streamId: "s-com", streamName: "Commerce", streamCode: "COM", gradeId: "g11", gradeName: "Class 11", academicYearId: "other-year" }] };
+    const args = {
+      teachers: [teacher("c"), teacher("w"), teacher("o")],
+      linksByTeacher: new Map([["c", [commerceOnly]], ["w", [wholeGrade]], ["o", [otherYear]]]),
+      gradesByLink: new Map([["link-c", []], ["link-w", [eligibility("link-w", "g11")]], ["link-o", []]]),
+    };
+    const status = (streamId: string, streamName: string) =>
+      Object.fromEntries(buildCandidates({ ...g11, ...args, streamId, streamName }).map((c) => [c.teacher.id, c.status]));
+    expect(status("s-com", "Commerce")).toEqual({ c: "eligible", w: "eligible", o: "not-eligible" });
+    expect(status("s-sci", "Science")).toEqual({ c: "not-eligible", w: "eligible", o: "not-eligible" });
+    expect(buildCandidates({ ...g11, ...args, streamId: "s-sci", streamName: "Science" }).find((c) => c.teacher.id === "c")?.reason).toBe("Not eligible for Class 11 Science");
   });
 
   it("reports loading until links and rows arrive", () => {
@@ -134,7 +151,13 @@ describe("pinErrorMessage", () => {
   it("explains the server refusals", () => {
     expect(pinErrorMessage(err(400, "The teacher is inactive and cannot be assigned to a section"))).toMatch(/inactive/);
     expect(pinErrorMessage(err(400, "The teacher is not assigned to teach this subject"))).toMatch(/qualified/);
-    expect(pinErrorMessage(err(400, "The teacher is not eligible to teach this subject for the section's grade"))).toMatch(/eligible for this grade/);
+    // The backend's own message is shown, with where to fix it.
+    expect(pinErrorMessage(err(400, "The teacher is not eligible to teach this subject for the section's grade"))).toBe(
+      "The teacher is not eligible to teach this subject for the section's grade. Choose the grade on the teacher’s page first.",
+    );
+    expect(pinErrorMessage(err(400, "The teacher is not eligible to teach this subject for the section's stream"))).toBe(
+      "The teacher is not eligible to teach this subject for the section's stream. Choose the grade or this stream on the teacher’s page first.",
+    );
     expect(pinErrorMessage(err(409, "duplicate"))).toMatch(/already has a pinned teacher/);
   });
 });
