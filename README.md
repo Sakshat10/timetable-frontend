@@ -82,6 +82,15 @@ npm run e2e:ip                 # T5 client-IP propagation measurement (starts it
 - Tests that need direct SQL (session expiry) touch only `timetable_dashboard_e2e_test`, after an identity check.
 - Some specs generate, edit and publish timetables in their **own** test academic years. After a full run, reseed the disposable database with `e2e.sh reset --yes --seed`.
 
+## Teacher import (spreadsheets, PDFs, OCR)
+
+`/years/[yearId]/teachers/import` creates teachers, their subjects and grade eligibility from an Excel, CSV, PDF or image file. Everything is read **in the browser**; the file is never uploaded and no OCR service or API key is involved.
+
+- Libraries: `xlsx` (SheetJS 0.20.3, installed from `cdn.sheetjs.com` because the npm-registry `xlsx` is outdated and vulnerable), `pdfjs-dist`, `tesseract.js` with the English model from `@tesseract.js-data/eng`.
+- `scripts/copy-ocr-assets.mjs` copies the workers, WebAssembly and language model into `public/ocr/` (git-ignored, ~19 MB) on `npm install`, `npm run dev` and `npm run build`. If OCR fails with a 404 on `/ocr/...`, run `node scripts/copy-ocr-assets.mjs`.
+- `/ocr/*` responses carry their own CSP (`script-src 'self' 'wasm-unsafe-eval'`, set in `next.config.ts`): the workers compile WebAssembly. Pages keep the strict nonce policy.
+- No environment variables are needed for the import.
+
 ## Architecture
 
 ```
