@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CurriculumOverview } from "@/lib/api/schemas";
+import { curriculumOverview, GRADE_6, GRADE_7, GRADE_8 } from "@/test/curriculum-fixtures";
 import {
   buildReplaceBody,
+  copyPlan,
   copySources,
   demandStatus,
   describeChanges,
@@ -154,5 +156,56 @@ describe("copy sources and editor lines", () => {
     const lines = linesFromGroup(overview.grades[0].curricula[0]);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ subjectId: "s1", periodsPerWeek: "4", sectionScope: "SELECTED_SECTIONS", sectionIds: ["sa"] });
+  });
+});
+
+describe("copy plan (mirrors POST /curriculum/copy)", () => {
+  const overview = curriculumOverview();
+  const ref = (gradeId: string) => ({ gradeId, streamId: null });
+
+  it("into an empty grade: copies every whole-grade subject, in subject-name order, and leaves section-specific ones out", () => {
+    const plan = copyPlan(overview, ref(GRADE_6), ref(GRADE_7))!;
+    expect(plan.rows.map((r) => [r.requirement.subject.code, r.outcome])).toEqual([
+      ["ART", "COPY"],
+      ["ENG", "COPY"],
+      ["MATH", "COPY"],
+      ["MUS", "SECTION_SPECIFIC_NOT_COPIED"],
+      ["SCI", "COPY"],
+    ]);
+    expect(plan.toCopy).toHaveLength(4);
+    expect(plan.copyPeriods).toBe(18);
+    expect(plan.alreadyRequired).toBe(0);
+    expect(plan.sectionSpecific).toBe(1);
+    expect(plan.target.requirements).toHaveLength(0);
+  });
+
+  it("into a grade with a curriculum: never replaces, keeps the destination's own value", () => {
+    const plan = copyPlan(overview, ref(GRADE_6), ref(GRADE_8))!;
+    const english = plan.rows.find((r) => r.requirement.subject.code === "ENG")!;
+    expect(english.outcome).toBe("ALREADY_REQUIRED");
+    expect(english.existing?.periodsPerWeek).toBe(4);
+    expect(english.requirement.periodsPerWeek).toBe(5);
+    expect(plan.toCopy.map((r) => r.requirement.subject.code)).toEqual(["ART", "MATH", "SCI"]);
+    expect(plan.copyPeriods).toBe(13);
+    expect(plan.alreadyRequired).toBe(1);
+  });
+
+  it("checks 'already required' before 'section-specific' (the backend's order)", () => {
+    const withMusic = curriculumOverview();
+    const music = withMusic.grades.find((g) => g.id === GRADE_6)!.curricula[0].requirements.find((r) => r.subject.code === "MUS")!;
+    withMusic.grades.find((g) => g.id === GRADE_8)!.curricula[0].requirements.push({ ...music, id: "00000000-0000-4000-9000-999999999999" });
+    expect(copyPlan(withMusic, ref(GRADE_6), ref(GRADE_8))!.rows.find((r) => r.requirement.subject.code === "MUS")!.outcome).toBe("ALREADY_REQUIRED");
+  });
+
+  it("has no plan for an unknown group or for copying a group into itself", () => {
+    expect(copyPlan(overview, ref(GRADE_6), ref(GRADE_6))).toBeNull();
+    expect(copyPlan(overview, ref("00000000-0000-4000-8000-00000000dead"), ref(GRADE_7))).toBeNull();
+  });
+
+  it("lists sources with their size, never the destination itself or empty grades", () => {
+    expect(copySources(overview, ref(GRADE_7)).map((o) => [o.label, o.subjectCount, o.totalPeriods])).toEqual([
+      ["Grade 6", 5, 19],
+      ["Grade 8", 1, 4],
+    ]);
   });
 });
