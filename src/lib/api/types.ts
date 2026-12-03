@@ -11,6 +11,8 @@
  *
  * Substitution and curriculum responses have no OpenAPI response schema: see ./schemas.ts.
  */
+import type { LinkStreamRef } from "./schemas";
+export type { LinkEligibilityResponse, LinkStreamRef, StreamEligibility, StreamEligibilityRow, SubjectCapacityRow, TeacherWorkload, TeacherWorkloadList, WholeGradeEligibility } from "./schemas";
 import type { paths } from "./openapi.gen";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
@@ -60,7 +62,8 @@ export type GradeStructureResult = ApiData<"/api/grades/bulk", "post">;
 export type Subject = ApiData<"/api/subjects/{id}", "get">;
 export type Teacher = ApiData<"/api/teachers/{id}", "get">;
 export type TeacherListItem = Item<ApiData<"/api/teachers", "get">>;
-export type TeacherSubjectLink = Item<ApiData<"/api/teachers/{teacherId}/subjects", "get">>;
+/** GET /teachers/:id/subjects item. `streamEligibility` (single-stream eligibility, every year) is newer than the OpenAPI snapshot: read it as optional. */
+export type TeacherSubjectLink = Item<ApiData<"/api/teachers/{teacherId}/subjects", "get">> & { streamEligibility?: LinkStreamRef[] };
 export type GradeEligibility = Item<ApiData<"/api/teacher-subjects/{teacherSubjectId}/grades", "get">>;
 export type SubjectRequirement = ApiData<"/api/subject-requirements/{id}", "get">;
 export type SectionAssignment = ApiData<"/api/section-subject-teachers/{id}", "get">;
@@ -121,6 +124,10 @@ export interface UpdateSubjectBody { name?: string; code?: string }
 // src/modules/teacher/teacher.schema.ts  (employeeCode: null or "" clears; omitted = unchanged)
 export interface CreateTeacherBody { name: string; employeeCode?: string | null; isActive?: boolean }
 export interface UpdateTeacherBody { name?: string; employeeCode?: string | null; isActive?: boolean }
+// src/modules/teacher-workload/teacher-workload.schema.ts — a whole number 1..hardMax, or null for the system default
+export interface SetMaxWeeklyPeriodsBody { maxWeeklyPeriods: number | null }
+// src/modules/teacher-subject-stream/teacher-subject-stream.schema.ts
+export interface ReplaceStreamEligibilityBody { academicYearId: string; streamIds: string[] }
 // src/modules/teacher-subject/teacher-subject.schema.ts
 export interface CreateTeacherSubjectBody { subjectId: string; type: TeacherSubjectType; gradeScope?: GradeScope }
 export interface UpdateTeacherSubjectBody { type?: TeacherSubjectType; gradeScope?: GradeScope }
