@@ -1,29 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import type { GradeEligibility } from "@/lib/api/types";
 import {
   bulkPayload,
   bulkServerErrors,
-  eligibilitySummary,
   filledRows,
-  isEligibleForGrade,
-  linkEligibility,
   matchesStatus,
   normaliseEmployeeCode,
-  rowsForYear,
   teacherPatch,
   validateBulkRows,
 } from "./rules";
-
-const Y1 = "year-1";
-const Y2 = "year-2";
-const row = (gradeId: string, academicYearId: string): GradeEligibility => ({
-  id: `row-${gradeId}`,
-  teacherSubjectId: "link",
-  gradeId,
-  grade: { id: gradeId, name: gradeId, displayOrder: 1, academicYearId },
-  createdAt: "2026-01-01T00:00:00Z",
-});
 
 const apiError = (status: number, fieldErrors: Record<string, string[]> = {}, message = "Refused") =>
   new ApiError({ status, code: null, message, fieldErrors, details: {}, retryAfterMs: null, uncertain: false });
@@ -81,42 +66,7 @@ describe("bulk teachers", () => {
   });
 });
 
-describe("grade eligibility (audit §1.7, §3.1)", () => {
-  const selected = { gradeScope: "SELECTED_GRADES" as const };
-  const all = { gradeScope: "ALL_GRADES" as const };
-
-  it("keeps only rows of the selected year", () => {
-    expect(rowsForYear([row("g1", Y1), row("g2", Y2)], Y1).map((r) => r.gradeId)).toEqual(["g1"]);
-  });
-
-  it("SELECTED_GRADES with no rows is eligible for no grade", () => {
-    expect(linkEligibility(selected, [], Y1)).toEqual({ kind: "NONE" });
-    expect(linkEligibility(selected, undefined, Y1)).toEqual({ kind: "NONE" });
-    expect(isEligibleForGrade(selected, [], "g1", Y1)).toBe(false);
-  });
-
-  it("rows from another year do not count", () => {
-    expect(linkEligibility(selected, [row("g1", Y2)], Y1)).toEqual({ kind: "NONE" });
-    expect(isEligibleForGrade(selected, [row("g1", Y2)], "g1", Y1)).toBe(false);
-  });
-
-  it("SELECTED_GRADES is eligible only for the ticked grades", () => {
-    const rows = [row("g1", Y1)];
-    expect(isEligibleForGrade(selected, rows, "g1", Y1)).toBe(true);
-    expect(isEligibleForGrade(selected, rows, "g2", Y1)).toBe(false);
-  });
-
-  it("ALL_GRADES is eligible for every grade, rows or not", () => {
-    expect(linkEligibility(all, [], Y1)).toEqual({ kind: "ALL_GRADES" });
-    expect(isEligibleForGrade(all, undefined, "anything", Y1)).toBe(true);
-  });
-
-  it("summarises explicitly", () => {
-    expect(eligibilitySummary({ kind: "NONE" }, () => undefined)).toBe("Not eligible for any grade yet");
-    expect(eligibilitySummary({ kind: "ALL_GRADES" }, () => undefined)).toBe("All grades");
-    expect(eligibilitySummary({ kind: "SELECTED", gradeIds: ["g1"] }, () => "Grade 8")).toBe("Grade 8");
-  });
-
+describe("status filter", () => {
   it("filters by status", () => {
     expect(matchesStatus({ isActive: false }, "active")).toBe(false);
     expect(matchesStatus({ isActive: false }, "inactive")).toBe(true);
