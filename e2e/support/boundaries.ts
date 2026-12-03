@@ -12,7 +12,7 @@ export const FORBIDDEN_CONTROL_NAMES: RegExp[] = [
   /add lesson|delete lesson|remove lesson/i, // X6
   /move to class|move to section/i, // X7
   /\bexport\b|\bdownload\b|\bcsv\b|\bpdf\b|print timetable/i, // X8
-  /workload|load summary|teacher hours/i, // X9
+  /workload (page|summary|report|heatmap|chart)|load summary|teacher hours/i, // X9 (backend workload figures and "Manage teacher workload" are allowed: P9)
   /audit log|activity log|change history/i, // X10
   /time ?zone/i, // X11
   /forgot password|reset password|change password/i, // X12
