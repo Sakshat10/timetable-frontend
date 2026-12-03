@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { MoreHorizontal, Plus, Users } from "lucide-react";
+import { FileUp, MoreHorizontal, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,7 +14,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { useYear } from "@/features/academic-years/year-context";
 import type { TeacherListItem } from "@/lib/api/types";
 import { BulkTeachersDialog } from "./bulk-teachers-dialog";
-import { useTeachers } from "./hooks";
+import { useTeacherWorkloads, useTeachers } from "./hooks";
 import { LINK_TYPE_LABEL, matchesStatus, type StatusFilter } from "./rules";
 import { useTeacherActions } from "./teacher-actions";
 import { TeacherFormDialog } from "./teacher-form-dialog";
@@ -22,6 +22,8 @@ import { TeacherFormDialog } from "./teacher-form-dialog";
 export function TeachersPage() {
   const { year, basePath } = useYear();
   const teachers = useTeachers();
+  const workloads = useTeacherWorkloads(year.id);
+  const workloadById = useMemo(() => new Map((workloads.data?.teachers ?? []).map((w) => [w.teacherId, w])), [workloads.data]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("active");
   const [createOpen, setCreateOpen] = useState(false);
@@ -60,6 +62,42 @@ export function TeachersPage() {
         header: "Status",
         sortValue: (t) => (t.isActive ? 0 : 1),
         cell: (t) => (t.isActive ? <StatusBadge tone="success">Active</StatusBadge> : <StatusBadge tone="neutral">Inactive</StatusBadge>),
+      },
+      {
+        id: "max",
+        header: <span title="Maximum weekly periods">Max / week</span>,
+        align: "right",
+        hideOnMobile: true,
+        sortValue: (t) => workloadById.get(t.id)?.maxWeeklyPeriods ?? -1,
+        cell: (t) => {
+          const w = workloadById.get(t.id);
+          if (!w) return <span className="text-muted-foreground">{workloads.isPending ? "…" : "–"}</span>;
+          return (
+            <span className="tabular" title={w.isDefault ? "School default" : "Set for this teacher"}>
+              {w.maxWeeklyPeriods}
+              {w.isDefault ? <span className="ms-1 text-xs text-muted-foreground">(default)</span> : null}
+            </span>
+          );
+        },
+      },
+      {
+        id: "assigned",
+        header: <span title={`Assigned periods in ${year.name}`}>Assigned</span>,
+        align: "right",
+        hideOnMobile: true,
+        sortValue: (t) => workloadById.get(t.id)?.assignedPeriods ?? -1,
+        cell: (t) => <span className="tabular">{workloadById.get(t.id)?.assignedPeriods ?? (workloads.isPending ? "…" : "–")}</span>,
+      },
+      {
+        id: "available",
+        header: <span title={`Available capacity in ${year.name}`}>Available</span>,
+        align: "right",
+        hideOnMobile: true,
+        sortValue: (t) => workloadById.get(t.id)?.availableCapacity ?? -1,
+        cell: (t) => {
+          const available = workloadById.get(t.id)?.availableCapacity;
+          return <span className={available === 0 ? "font-medium text-warning-foreground tabular" : "tabular"}>{available ?? (workloads.isPending ? "…" : "–")}</span>;
+        },
       },
       {
         id: "subjects",
@@ -107,11 +145,16 @@ export function TeachersPage() {
         ),
       },
     ],
-    [basePath, openAction],
+    [basePath, openAction, workloadById, workloads.isPending, year.name],
   );
 
   const headerActions = (
     <>
+      <Button asChild variant="outline">
+        <Link href={`${basePath}/teachers/import`}>
+          <FileUp /> Import teachers
+        </Link>
+      </Button>
       <Button variant="outline" onClick={() => setBulkOpen(true)}>
         Add several
       </Button>
