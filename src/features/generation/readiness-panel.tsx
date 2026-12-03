@@ -15,6 +15,8 @@ import { formatTimestamp } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useFeasibility } from "./hooks";
 import { issueCodeLabel, issueLink } from "./rules";
+import { capacityProblemFor, type CapacityProblem } from "./capacity";
+import { CapacityDialog } from "./capacity-dialog";
 
 export function ReadinessPanel() {
   const { year } = useYear();
@@ -83,8 +85,8 @@ function ReadinessReport({ report }: { report: Feasibility }) {
         />
       </div>
 
-      <IssueGroup title="Blocking issues" issues={errors} severity="error" empty="No blocking issues." />
-      <IssueGroup title="Warnings" issues={warnings} severity="warning" empty="No warnings." />
+      <IssueGroup title="Blocking issues" issues={errors} severity="error" empty="No blocking issues." report={report} />
+      <IssueGroup title="Warnings" issues={warnings} severity="warning" empty="No warnings." report={report} />
 
       <SectionDemand report={report} />
       <AssignedTeachers report={report} />
@@ -96,8 +98,9 @@ function ReadinessReport({ report }: { report: Feasibility }) {
   );
 }
 
-function IssueGroup({ title, issues, severity, empty }: { title: string; issues: FeasibilityIssue[]; severity: "error" | "warning"; empty: string }) {
+function IssueGroup({ title, issues, severity, empty, report }: { title: string; issues: FeasibilityIssue[]; severity: "error" | "warning"; empty: string; report: Feasibility }) {
   const { basePath } = useYear();
+  const [managing, setManaging] = useState<CapacityProblem | null>(null);
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">
@@ -109,6 +112,8 @@ function IssueGroup({ title, issues, severity, empty }: { title: string; issues:
         <ul className="flex flex-col divide-y rounded-xl border bg-surface shadow-card">
           {issues.map((issue, i) => {
             const link = issueLink(issue, basePath);
+            // Not enough capacity among ELIGIBLE teachers (never "no eligible teacher": that keeps its own message and link).
+            const capacity = capacityProblemFor(issue, report);
             return (
               <li key={`${issue.code}-${issue.entity.id ?? i}-${i}`} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex min-w-0 gap-2.5">
@@ -123,20 +128,35 @@ function IssueGroup({ title, issues, severity, empty }: { title: string; issues:
                     <p className="text-xs text-muted-foreground">
                       {issue.entity.label} · {issueCodeLabel(issue.code)}
                     </p>
+                    {capacity ? (
+                      <p className="pt-1 text-sm" data-testid="capacity-figures">
+                        {capacity.shared ? <span className="text-muted-foreground">{capacity.title.replace(/^Insufficient /, "").replace(/ teacher capacity$/, "")}, all grades together: </span> : null}
+                        Required <span className="font-semibold tabular">{capacity.required}</span> · Available <span className="font-semibold tabular">{capacity.available}</span> · Shortfall{" "}
+                        <span className="font-semibold text-destructive tabular">{capacity.shortfall}</span> <span className="text-muted-foreground">periods/week</span>
+                      </p>
+                    ) : null}
                   </div>
                 </div>
-                {link ? (
-                  <Button asChild variant="outline" size="sm" className="shrink-0 self-start">
-                    <Link href={link.href}>
-                      {link.label} <ArrowRight aria-hidden />
-                    </Link>
-                  </Button>
-                ) : null}
+                <div className="flex shrink-0 flex-col gap-2 self-start sm:items-end">
+                  {capacity ? (
+                    <Button size="sm" onClick={() => setManaging(capacity)}>
+                      Manage teacher workload
+                    </Button>
+                  ) : null}
+                  {link ? (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={link.href}>
+                        {link.label} <ArrowRight aria-hidden />
+                      </Link>
+                    </Button>
+                  ) : null}
+                </div>
               </li>
             );
           })}
         </ul>
       )}
+      <CapacityDialog problem={managing} open={managing !== null} onOpenChange={(o) => (!o ? setManaging(null) : undefined)} />
     </div>
   );
 }
