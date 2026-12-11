@@ -61,6 +61,15 @@ describe("API boundary", () => {
     expect(unknown).toEqual([]);
   });
 
+  it("never creates a school: schools are created by the platform owner, and registration needs the owner's one-time code", () => {
+    const source = readFileSync(join(__dirname, "endpoints.ts"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    expect(source).not.toMatch(/"POST",\s*["`]\/api\/schools["`]/);
+    expect(source).toMatch(/register: \(body: T\.RegisterAdminBody\)/);
+    expect(source).not.toMatch(/setupToken/);
+  });
+
   it("never calls the generation endpoints with a cancel/delete method", () => {
     const source = readFileSync(join(__dirname, "endpoints.ts"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")

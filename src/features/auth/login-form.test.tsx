@@ -56,6 +56,17 @@ describe("LoginForm", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/change-password?next=${encodeURIComponent("/years/y1/teachers")}`));
   });
 
+  it("after a registration it says the account is ready (nothing else is carried in the URL)", async () => {
+    search = new URLSearchParams({ registered: "1" });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <LoginForm />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Your administrator account is ready. Sign in with your School ID, your email and the password you chose.");
+    expect(screen.getByRole("link", { name: "Register as administrator" })).toHaveAttribute("href", "/signup");
+  });
+
   it("a suspended school gets a clear message and no redirect", async () => {
     vi.mocked(authApi.login).mockRejectedValue(
       normaliseHttpError({ status: 403, body: { success: false, message: "x", code: "SCHOOL_SUSPENDED" }, method: "POST", retryAfter: null }),
