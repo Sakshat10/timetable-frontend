@@ -22,7 +22,7 @@
 | X10 | Audit or activity logs | Only cover events exist (§1.18) | No "Activity log", "Audit log" or "History" page covering setup, publishing or admin actions. See §2 (P1) for substitution history. | "Audit log", "Activity log", "Change history" (school-wide) |
 | X11 | School time-zone configuration | No school time zone; "today" is UTC (§6.2) | Dates are shown as calendar dates. The daily board defaults to the backend's UTC today, and the user can pick any date. | "Time zone" settings, local-time conversions |
 | X12 | Password reset (and a voluntary change) | No reset endpoint (§2); the change endpoint is used only for the forced change (P10) | The login page has no reset link. | "Forgot password?", "Reset password", "Change password" |
-| X13 | Login by school code | Login needs the school UUID (§2.1) | The login form asks for the **School ID**. After sign-up the ID is shown with a copy button, and the last-used ID is remembered on the device. | a "School code" login field |
+| X13 | Login by school code | Login needs the school UUID (§2.1) | The login form asks for the **School ID**. The School ID is given to the school by the platform owner with its one-time registration code; after registration (and every sign-in) the last-used ID is remembered on the device. | a "School code" login field |
 | X14 | Clock times and legacy break events in the schedule | Simplified model (§1.9) | The schedule editor has working days, periods per day and one break position. A legacy configuration (`legacy:true`) is shown with the single action "Set break position". | start/end times, durations, lunch/assembly/other events |
 
 **Model rules that are also binding:**

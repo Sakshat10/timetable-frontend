@@ -52,13 +52,18 @@ export type LockMode = "KEEP" | "ALL" | "NONE";
  * admin still holds a temporary password, and every school API except GET /api/admin/me and POST /api/admin/change-password
  * answers 403 PASSWORD_CHANGE_REQUIRED. Optional so an older backend (no field) reads as "no change required".
  */
-export type Admin = ApiData<"/api/admin/me", "get"> & { mustChangePassword?: boolean };
-export type LoginResult = ApiData<"/api/admin/login", "post"> & { mustChangePassword?: boolean };
+/**
+ * `name` is null for an administrator who registered with the school's one-time registration code without giving a name (backend migration
+ * 20261211090000): show `adminDisplayName(admin)` (the email then), never an invented name.
+ */
+type WithOptionalName<T> = Omit<T, "name"> & { name: string | null };
+export type Admin = WithOptionalName<ApiData<"/api/admin/me", "get">> & { mustChangePassword?: boolean };
+export type LoginResult = WithOptionalName<ApiData<"/api/admin/login", "post">> & { mustChangePassword?: boolean };
 /** POST /api/admin/change-password (200). The current session stays signed in; other sessions of this admin are signed out. */
 export interface ChangePasswordResult { mustChangePassword: boolean; otherSessionsRevoked: number }
 export type School = ApiData<"/api/schools/{id}", "get">;
-export type CreatedSchool = ApiData<"/api/schools", "post">;
-export type RegisteredAdmin = ApiData<"/api/admin/register", "post">;
+/** POST /api/admin/register (201) and POST /api/admins (201). A self-registered administrator chose their password: `mustChangePassword` is false. */
+export type RegisteredAdmin = WithOptionalName<ApiData<"/api/admin/register", "post">> & { isActive?: boolean; mustChangePassword?: boolean };
 
 // ---------------------------------------------------------------- responses: structure
 export type AcademicYear = ApiData<"/api/academic-years/{id}", "get">;
@@ -102,10 +107,13 @@ export type DeleteVersionResult = ApiData<"/api/timetable-versions/{id}", "delet
 export interface LoginBody { schoolId: string; email: string; password: string }
 /** POST /api/admin/change-password: a strict body (unknown fields are a 400). */
 export interface ChangePasswordBody { currentPassword: string; newPassword: string; confirmPassword: string }
-export interface RegisterAdminBody { schoolId: string; setupToken: string; name: string; email: string; password: string }
+/**
+ * POST /api/admin/register: the school's FIRST administrator registers with the School ID and the one-time registration code the platform owner
+ * shared. No name and no school details: the school already exists. (`setupToken` is the backend's deprecated alias of `registrationCode`.)
+ */
+export interface RegisterAdminBody { schoolId: string; registrationCode: string; email: string; password: string }
 export interface CreateAdminBody { name: string; email: string; password: string }
 // src/modules/school/school.schema.ts
-export interface CreateSchoolBody { name: string; code: string; schoolType: SchoolType }
 // src/modules/academic-year/academic-year.schema.ts
 export interface CreateAcademicYearBody { name: string; startDate: string; endDate: string }
 export interface UpdateAcademicYearBody { name?: string; startDate?: string; endDate?: string; status?: AcademicYearStatus }

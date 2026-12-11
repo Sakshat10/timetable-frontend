@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { Info } from "lucide-react";
+import { CheckCircle2, Info } from "lucide-react";
 import { FieldGroup } from "@/components/ui/field";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { applyServerErrors, FormAlert, TextField } from "@/components/shared/form-fields";
@@ -34,6 +34,8 @@ export function LoginForm() {
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const expired = params.get("reason") === "expired";
+  // Set by the registration page after an administrator registered with the school's code: nothing else is carried in the URL.
+  const registered = params.get("registered") === "1";
 
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { schoolId: "", email: "", password: "" } });
 
@@ -86,6 +88,12 @@ export function LoginForm() {
         <CardDescription className="text-[15px]">Welcome back. Use your school’s ID and your administrator account.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {registered ? (
+          <div role="status" className="flex items-start gap-2.5 rounded-xl border border-success/25 bg-success-muted px-3.5 py-3 text-sm text-foreground">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+            Your administrator account is ready. Sign in with your School ID, your email and the password you chose.
+          </div>
+        ) : null}
         {expired ? (
           <div role="status" className="flex items-start gap-2.5 rounded-xl border border-primary/15 bg-primary-soft/70 px-3.5 py-3 text-sm text-secondary-foreground">
             <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
@@ -110,9 +118,9 @@ export function LoginForm() {
           </PendingButton>
         </form>
         <p className="border-t pt-5 text-center text-sm text-muted-foreground">
-          New school?{" "}
+          Have a registration code?{" "}
           <Link href="/signup" className="font-medium text-primary hover:underline">
-            Set up your school
+            Register as administrator
           </Link>
         </p>
       </CardContent>

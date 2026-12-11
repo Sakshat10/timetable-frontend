@@ -44,12 +44,13 @@ export const authApi = {
   me: () => api<T.Admin>("GET", "/api/admin/me"),
   /** The caller's own password; also the forced change of a temporary password. 401/409 are handled by the form, not the global signal. */
   changePassword: (body: T.ChangePasswordBody) => api<T.ChangePasswordResult>("POST", "/api/admin/change-password", { body, skipUnauthorizedSignal: true }),
+  /** The school's first administrator registers with the School ID and the one-time registration code. 401/403/409 are handled by the form. */
   register: (body: T.RegisterAdminBody) => api<T.RegisteredAdmin>("POST", "/api/admin/register", { body, skipUnauthorizedSignal: true }),
   createAdmin: (body: T.CreateAdminBody) => api<T.RegisteredAdmin>("POST", "/api/admins", { body }),
 };
 
+// Schools are created only by the platform owner (owner console). The deprecated public POST /api/schools is deliberately not called from this app.
 export const schoolApi = {
-  create: (body: T.CreateSchoolBody) => api<T.CreatedSchool>("POST", "/api/schools", { body, skipUnauthorizedSignal: true }),
   get: (id: string) => api<T.School>("GET", `/api/schools/${enc(id)}`),
 };
 

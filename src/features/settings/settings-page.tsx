@@ -55,7 +55,7 @@ function SchoolSection() {
             { label: "Name", value: school.name },
             { label: "Type", value: SCHOOL_TYPE[school.schoolType] ?? school.schoolType },
             { label: "Short code", value: <span className="font-mono">{school.code}</span> },
-            { label: "Signed in as", value: `${admin.name} (${admin.email})` },
+            { label: "Signed in as", value: admin.name ? `${admin.name} (${admin.email})` : admin.email },
             {
               label: "School ID (needed to sign in)",
               value: (

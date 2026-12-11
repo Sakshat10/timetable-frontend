@@ -31,6 +31,7 @@ import { authApi } from "@/lib/api/endpoints";
 import { useBreadcrumbOverrides } from "./breadcrumbs";
 import { SEGMENT_LABEL } from "./nav";
 import { SubstitutionUpdatesBell } from "./substitution-updates-slot";
+import { adminDisplayName } from "@/features/auth/admin-name";
 
 function useCrumbs() {
   const pathname = usePathname();
@@ -101,21 +102,21 @@ export function AppHeader() {
               {/* Accessible name: "Account menu" plus the visible name when it is shown (label-in-name). */}
               <span className="sr-only">Account menu, </span>
               <span className="flex size-7 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-accent-foreground" aria-hidden>
-                {initials(admin.name)}
+                {initials(adminDisplayName(admin))}
               </span>
               <span className="hidden max-w-40 truncate text-sm font-medium text-foreground lg:inline">
-                {admin.name}
+                {adminDisplayName(admin)}
               </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuLabel className="flex items-center gap-3 py-2 font-normal">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-accent-foreground" aria-hidden>
-                {initials(admin.name)}
+                {initials(adminDisplayName(admin))}
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-foreground">{admin.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">{admin.email}</span>
+                <span className="block truncate text-sm font-medium text-foreground">{adminDisplayName(admin)}</span>
+                {admin.name ? <span className="block truncate text-xs text-muted-foreground">{admin.email}</span> : null}
                 <span className="block truncate text-xs text-muted-foreground">{school.name}</span>
               </span>
             </DropdownMenuLabel>
