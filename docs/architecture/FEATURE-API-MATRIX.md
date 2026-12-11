@@ -17,7 +17,8 @@
 | Action | Call | R/W | Gate | Handle | Audit |
 |---|---|---|---|---|---|
 | Log in | `POST /admin/login {schoolId, email, password}` | W | none | 400 (field), 401 "Invalid email or password", 429 (show "try again later"; no Retry-After is sent) | §1.1, §2 |
-| Current admin | `GET /admin/me` | R | none | 401 → login | §1.1 |
+| Current admin | `GET /admin/me` | R | none | 401 → login; `mustChangePassword: true` → `/change-password`; 403 `SCHOOL_SUSPENDED` / `SUBSCRIPTION_*` / `SCHOOL_NOT_FOUND` → access notice with sign-out | §1.1 |
+| Change temporary password (forced, first login) | `POST /admin/change-password {currentPassword, newPassword, confirmPassword}` | W | Only while `mustChangePassword` (every other school API answers 403 `PASSWORD_CHANGE_REQUIRED`) | 400 field errors (`currentPassword` incorrect, weak, unconfirmed, unchanged); 401 → login and back; 409 changed elsewhere → sign in again; 429 (10 per 15 min); network/5xx → re-read `/admin/me`, never re-send. Success keeps this session (others signed out) | CAPABILITY-BOUNDARIES P10 |
 | School name | `GET /schools/:schoolId` | R | session | 403/404 → generic | §1.1 |
 | Log out | `POST /admin/logout` (no body, no Content-Type) | W | none | none | §1.1 |
 | Create school | `POST /schools {name, code, schoolType}` | W | none | 409 duplicate code; 429 (one school per 24 h per IP) | §1.1 |

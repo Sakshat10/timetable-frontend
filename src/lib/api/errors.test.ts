@@ -98,3 +98,16 @@ describe("normaliseHttpError: the four backend dialects (PHASE-0-AUDIT §1.0)", 
     expect(parseRetryAfter(null)).toBeNull();
   });
 });
+
+describe("normaliseHttpError: access refusals (dialect 5)", () => {
+  it("keeps a top-level code and the backend message", () => {
+    const e = normaliseHttpError({ status: 403, body: { success: false, message: "This school account is suspended.", code: "SCHOOL_SUSPENDED" }, method: "POST", retryAfter: null });
+    expect(e.code).toBe("SCHOOL_SUSPENDED");
+    expect(e.message).toBe("This school account is suspended.");
+    expect(e.uncertain).toBe(false);
+  });
+  it("prefers data.code when both are present", () => {
+    const e = normaliseHttpError({ status: 409, body: { success: false, message: "m", code: "TOP", data: { code: "INNER" } }, method: "POST", retryAfter: null });
+    expect(e.code).toBe("INNER");
+  });
+});

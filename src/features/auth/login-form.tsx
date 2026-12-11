@@ -16,6 +16,7 @@ import { authApi } from "@/lib/api/endpoints";
 import { resetUnauthorizedSignal } from "@/lib/api/client";
 import { isApiError } from "@/lib/api/errors";
 import { safeNextPath } from "@/lib/safe-redirect";
+import { changePasswordHref, schoolAccessRefusal } from "./access";
 
 export const LAST_SCHOOL_ID_KEY = "tt.lastSchoolId";
 
@@ -48,7 +49,7 @@ export function LoginForm() {
   async function onSubmit(values: Values) {
     setFormError(null);
     try {
-      await authApi.login({ schoolId: values.schoolId.trim(), email: values.email.trim(), password: values.password });
+      const admin = await authApi.login({ schoolId: values.schoolId.trim(), email: values.email.trim(), password: values.password });
       try {
         localStorage.setItem(LAST_SCHOOL_ID_KEY, values.schoolId.trim());
       } catch {
@@ -56,12 +57,17 @@ export function LoginForm() {
       }
       resetUnauthorizedSignal();
       queryClient.clear();
-      router.replace(safeNextPath(params.get("next")));
+      // A temporary password: the session can only change it (every school API answers 403 PASSWORD_CHANGE_REQUIRED).
+      router.replace(admin?.mustChangePassword ? changePasswordHref(params.get("next")) : safeNextPath(params.get("next")));
       router.refresh();
     } catch (error) {
       form.setValue("password", "");
+      // Right credentials, but the school may not sign in (suspended, subscription not permitting access): no session was created.
+      const refusal = schoolAccessRefusal(error);
       if (isApiError(error) && error.status === 401) {
         setFormError("The School ID, email or password is not correct.");
+      } else if (refusal) {
+        setFormError(`${refusal.title}. ${refusal.message}`);
       } else if (isApiError(error) && error.status === 429) {
         setFormError("Too many sign-in attempts. Please wait up to 15 minutes and try again.");
       } else {
