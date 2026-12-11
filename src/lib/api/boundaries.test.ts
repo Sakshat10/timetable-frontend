@@ -10,13 +10,15 @@ import * as endpoints from "./endpoints";
 // `removeArchived` (delete an ARCHIVED version, approved) is allowed; archiving/restoring a version is not.
 // Teacher workload capacity (backend teacher-workload module, CAPABILITY-BOUNDARIES P9) is allowed: `teachersApi.workload`,
 // `teacherWorkloadsApi.list`. A client-built workload summary/report is not.
-const FORBIDDEN_NAME = /unpublish|archiveVersion|\.archive$|restore|export|download|workloadSummary|workloadReport|audit|activity|cancelGeneration|cancelRun|stopRun|resetPassword|changePassword|timezone|byCode|lookupSchool|addLesson|removeLesson|changeLessonTeacher|deletePublished|removePublished/i;
+// The forced change of a temporary password (`authApi.changePassword`, CAPABILITY-BOUNDARIES P10) is allowed; a password RESET is not.
+const FORBIDDEN_NAME = /unpublish|archiveVersion|\.archive$|restore|export|download|workloadSummary|workloadReport|audit|activity|cancelGeneration|cancelRun|stopRun|resetPassword|timezone|byCode|lookupSchool|addLesson|removeLesson|changeLessonTeacher|deletePublished|removePublished/i;
 
 // Every path prefix in the audited inventory (PHASE-0-AUDIT §1; route table in phase-0-artifacts/routes.txt).
 const AUDITED_PREFIXES = [
   "/api/admin/login",
   "/api/admin/logout",
   "/api/admin/me",
+  "/api/admin/change-password", // forced change of a temporary password (P10)
   "/api/admin/register",
   "/api/admins",
   "/api/schools",

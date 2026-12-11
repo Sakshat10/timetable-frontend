@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { hasSessionCookie, serverGet } from "@/lib/api/server";
-import type { AcademicYear } from "@/lib/api/types";
+import type { AcademicYear, Admin } from "@/lib/api/types";
+import { type AccessRefusal, CHANGE_PASSWORD_PATH, isPasswordChangeRequired, schoolAccessRefusal } from "@/features/auth/access";
+import { AccessRefusedNotice } from "@/features/auth/access-refused";
 import { pickDefaultYear, YEAR_PREFERENCE_COOKIE } from "@/features/academic-years/year-defaults";
 import { LandingPage } from "@/features/landing/landing-page";
 
@@ -20,15 +22,24 @@ export default async function Home() {
   const store = await cookies();
   if (await hasSessionCookie()) {
     let destination: string | null = null;
+    let refusal: AccessRefusal | null = null;
     try {
-      await serverGet("/api/admin/me");
-      const years = await serverGet<AcademicYear[]>("/api/academic-years");
-      const year = pickDefaultYear(years, store.get(YEAR_PREFERENCE_COOKIE)?.value ?? null);
-      destination = year ? `/years/${year.id}/dashboard` : "/setup/start";
-    } catch {
-      // Expired session (401) or the service is unreachable: the public page still renders.
+      const admin = await serverGet<Admin>("/api/admin/me");
+      if (admin.mustChangePassword) {
+        destination = CHANGE_PASSWORD_PATH;
+      } else {
+        const years = await serverGet<AcademicYear[]>("/api/academic-years");
+        const year = pickDefaultYear(years, store.get(YEAR_PREFERENCE_COOKIE)?.value ?? null);
+        destination = year ? `/years/${year.id}/dashboard` : "/setup/start";
+      }
+    } catch (error) {
+      // A temporary password goes to its screen; a refused school sees why. Expired session (401) or the service is
+      // unreachable: the public page still renders.
+      if (isPasswordChangeRequired(error)) destination = CHANGE_PASSWORD_PATH;
+      refusal = schoolAccessRefusal(error);
     }
     if (destination) redirect(destination);
+    if (refusal) return <AccessRefusedNotice refusal={refusal} />;
   }
   return <LandingPage />;
 }

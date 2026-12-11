@@ -3,8 +3,9 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { onUnauthorized, resetUnauthorizedSignal } from "@/lib/api/client";
+import { onAccessRefused, onUnauthorized, resetUnauthorizedSignal } from "@/lib/api/client";
 import type { Admin, School } from "@/lib/api/types";
+import { changePasswordHref, isSchoolAccessCode, PASSWORD_CHANGE_REQUIRED } from "./access";
 
 interface Session {
   admin: Admin;
@@ -17,6 +18,10 @@ const SessionContext = createContext<Session | null>(null);
  * Holds the signed-in admin and school (loaded by the server auth gate) and handles session loss:
  * any 401 from the API clears every cached query and redirects to /login exactly once; the login page shows one
  * "Your session ended" notice for ?reason=expired (AUTH-PROXY-TEST-PLAN T4.2/T4.6).
+ *
+ * A session that becomes restricted while a page is open (403 PASSWORD_CHANGE_REQUIRED, or the school suspended / its
+ * subscription ended) is sent, once, to the screen that explains it: the change-password screen, or a reload so the
+ * server auth gate shows the access notice.
  */
 export function SessionProvider({ admin, school, children }: Session & { children: ReactNode }) {
   const pathname = usePathname();
@@ -37,6 +42,21 @@ export function SessionProvider({ admin, school, children }: Session & { childre
       window.location.replace(`/login?reason=expired&next=${encodeURIComponent(next)}`);
     });
   }, [queryClient, pathname]);
+
+  useEffect(() => {
+    let handled = false;
+    return onAccessRefused((code) => {
+      if (handled || (code !== PASSWORD_CHANGE_REQUIRED && !isSchoolAccessCode(code))) return;
+      handled = true;
+      queryClient.cancelQueries();
+      queryClient.clear();
+      if (code === PASSWORD_CHANGE_REQUIRED) {
+        window.location.replace(changePasswordHref(`${window.location.pathname}${window.location.search}`));
+      } else {
+        window.location.reload();
+      }
+    });
+  }, [queryClient]);
 
   return <SessionContext value={{ admin, school }}>{children}</SessionContext>;
 }

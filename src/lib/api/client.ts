@@ -57,6 +57,18 @@ function signalUnauthorized() {
   for (const listener of unauthorizedListeners) listener();
 }
 
+type RefusalListener = (code: string) => void;
+const refusalListeners = new Set<RefusalListener>();
+
+/**
+ * Subscribe to coded 403 refusals (the session is restricted, e.g. PASSWORD_CHANGE_REQUIRED or SCHOOL_SUSPENDED).
+ * The listener decides which codes matter. Returns an unsubscribe function.
+ */
+export function onAccessRefused(listener: RefusalListener): () => void {
+  refusalListeners.add(listener);
+  return () => refusalListeners.delete(listener);
+}
+
 export function buildQuery(query: Record<string, QueryValue> | undefined): string {
   if (!query) return "";
   const params = new URLSearchParams();
@@ -121,6 +133,7 @@ export async function apiEnvelope<T>(method: HttpMethod, path: string, options: 
       retryAfter: response.headers.get("retry-after"),
     });
     if (error.status === 401 && !options.skipUnauthorizedSignal) signalUnauthorized();
+    if (error.status === 403 && error.code) for (const listener of refusalListeners) listener(error.code);
     throw error;
   }
 

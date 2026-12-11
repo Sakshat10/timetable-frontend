@@ -5,6 +5,7 @@
  *  2. Ajv validation   400 { message }                       (no `success`; runs before authentication)
  *  3. Coded refusal    4xx/503 { success:false, message, data:{ code, ...details } }   (versions, generation)
  *  4. Coded refusal    4xx { success:false, message, errors:{ code:[CODE], ...string[] } } (substitution)
+ *  5. Access refusal   403 { success:false, message, code } (school access, PASSWORD_CHANGE_REQUIRED)
  *  plus plain AppErrors { success:false, message, errors? } (e.g. errors.blockedBy), 429, and 5xx.
  *
  * 5xx bodies are never shown: they can contain internals (see BACKEND-OWNER-REQUEST.md §2).
@@ -168,6 +169,8 @@ export function normaliseHttpError(args: {
 
   // Dialect 3: coded refusal in `data`.
   let code: string | null = data && typeof data.code === "string" ? data.code : null;
+  // Access refusals carry the reason at the top level: { success:false, message, code } (SCHOOL_SUSPENDED, PASSWORD_CHANGE_REQUIRED, ...).
+  if (code === null && typeof body.code === "string" && body.code !== "") code = body.code;
   const details: Record<string, unknown> = {};
   if (data) {
     for (const [key, value] of Object.entries(data)) if (key !== "code") details[key] = value;
